@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>IoT-EL Weather Dashboard</title>
+<script src="https://www.gstatic.com/firebasejs/9.6.10/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.6.10/firebase-database-compat.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+  /* Reset and base */
+  * {
+    box-sizing: border-box;
+  }
+  body, html {
+    margin: 0; height: 100%;
+    font-family: Arial, sans-serif;
+    background: url('shorekeeper.jpg') no-repeat center center fixed;
+    background-size: cover;
+    color: white;
+  }
+  /* Sidebar */
+  #sidebar {
+    position: fixed;
+    top: 0; left: 0; bottom: 0;
+    width: 220px;
+    background: rgba(0,0,0,0.75);
+    padding-top: 20px;
+    display: flex;
+    flex-direction: column;
+  }
+  #sidebar h2 {
+    color: #00aaff;
+    text-align: center;
+    margin-bottom: 20px;
+  }
+  #sidebar a {
+    padding: 12px 20px;
+    color: white;
+    text-decoration: none;
+    font-weight: bold;
+    cursor: pointer;
+  }
+  #sidebar a:hover, #sidebar a.active {
+    background: #00aaff;
+    color: #000;
+  }
+
+  /* Main content */
+  #main {
+    margin-left: 220px;
+    padding: 20px;
+    min-height: 100vh;
+    background: rgba(0,0,0,0.4);
+  }
+
+  h1, h3 {
+    text-shadow: 1px 1px 4px black;
+  }
+
+  /* Content sections hidden by default */
+  .content-section {
+    display: none;
+  }
+  .content-section.active {
+    display: block;
+  }
+
+  /* Chart canvas styling */
+  canvas {
+    background: white;
+    border-radius: 10px;
+    max-width: 100%;
+    height: 300px !important;
+  }
+
+  /* Alert box on home */
+  #alertText {
+    margin-top: 15px;
+    font-size: 1.2em;
+    font-weight: bold;
+    color: yellow;
+    text-shadow: 1px 1px 2px black;
+  }
+
+  /* Responsive */
+  @media (max-width: 700px) {
+    #sidebar {
+      position: relative;
+      width: 100%;
+      height: auto;
+      flex-direction: row;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    #sidebar a {
+      flex: 1 1 30%;
+      text-align: center;
+      border-right: 1px solid #555;
+    }
+    #main {
+      margin-left: 0;
+    }
+  }
+</style>
+</head>
+<body>
+
+<div id="sidebar">
+  <h2>IoT-EL</h2>
+  <a class="active" data-target="home">Home</a>
+  <a data-target="temperature">Temperature</a>
+  <a data-target="humidity">Humidity</a>
+  <a data-target="voltage">Voltage</a>
+  <a data-target="current">Current</a>
+  <a data-target="light">Light Sensor</a>
+  <a data-target="analytics">Analytics</a>
+  <a data-target="predict">Predict</a>
+  <a data-target="anomaly">Anomaly</a>
+  <a data-target="predictive-maintenance">Predictive Maintenance</a>
+</div>
+
+<div id="main">
+  <!-- Home Section -->
+  <section id="home" class="content-section active">
+    <h1>🌤️ IoT-EL: Smart Weather Station</h1>
+    <p>Welcome to the IoT-EL project dashboard! This project uses ESP32 sensors and LoRa communication to monitor environmental parameters like temperature, humidity, voltage, current, and light intensity. Data is sent to Firebase realtime database and compared with OpenWeatherMap API for weather prediction and smart suggestions.</p>
+    <p><strong>Local Temperature:</strong> <span id="localTemp">--</span> °C</p>
+    <p><strong>Local Humidity:</strong> <span id="localHum">--</span> %</p>
+    <p><strong>API Temperature:</strong> <span id="apiTemp">--</span> °C</p>
+    <p><strong>API Humidity:</strong> <span id="apiHum">--</span> %</p>
+    <div id="alertText">Checking weather...</div>
+  </section>
+
+  <!-- Temperature Section -->
+  <section id="temperature" class="content-section">
+    <h3>📈 Temperature Comparison</h3>
+    <canvas id="tempChart"></canvas>
+  </section>
+
+  <!-- Humidity Section -->
+  <section id="humidity" class="content-section">
+    <h3>💧 Humidity Comparison</h3>
+    <canvas id="humChart"></canvas>
+  </section>
+
+  <!-- Placeholder for other sections -->
+  <section id="voltage" class="content-section">
+    <h3>Voltage Data</h3>
+    <p>Coming soon...</p>
+  </section>
+  <section id="current" class="content-section">
+    <h3>Current Data</h3>
+    <p>Coming soon...</p>
+  </section>
+  <section id="light" class="content-section">
+    <h3>Light Sensor Data</h3>
+    <p>Coming soon...</p>
+  </section>
+  <section id="analytics" class="content-section">
+    <h3>Analytics</h3>
+    <p>Coming soon...</p>
+  </section>
+  <section id="predict" class="content-section">
+    <h3>Predict</h3>
+    <p>Coming soon...</p>
+  </section>
+  <section id="anomaly" class="content-section">
+    <h3>Anomaly Detection</h3>
+    <p>Coming soon...</p>
+  </section>
+  <section id="predictive-maintenance" class="content-section">
+    <h3>Predictive Maintenance</h3>
+    <p>Coming soon...</p>
+  </section>
+</div>
+
+<script>
+  // Firebase config
+  const firebaseConfig = {
+    apiKey: "AIzaSyDHs3g0hJ63Ox4KAxNI4JrvyuxQphx-s1o",
+    databaseURL: "https://iot-see-503de-default-rtdb.asia-southeast1.firebasedatabase.app"
+  };
+
+  const weatherAPIKey = "01ccc72c924c86c0f2f8b40a3c6bd166";
+  const city = "Bangalore";
+
+  firebase.initializeApp(firebaseConfig);
+  const db = firebase.database();
+
+  // Elements
+  const localTempEl = document.getElementById("localTemp");
+  const localHumEl = document.getElementById("localHum");
+  const apiTempEl = document.getElementById("apiTemp");
+  const apiHumEl = document.getElementById("apiHum");
+  const alertText = document.getElementById("alertText");
+
+  // Sidebar nav links
+  const links = document.querySelectorAll("#sidebar a");
+  const sections = document.querySelectorAll(".content-section");
+
+  links.forEach(link => {
+    link.addEventListener("click", () => {
+      // Remove active from all links
+      links.forEach(l => l.classList.remove("active"));
+      link.classList.add("active");
+
+      // Show the corresponding section
+      const target = link.getAttribute("data-target");
+      sections.forEach(sec => {
+        if (sec.id === target) sec.classList.add("active");
+        else sec.classList.remove("active");
+      });
+    });
+  });
+
+  let apiTemp = 0, apiHum = 0;
+
+  async function fetchWeather() {
+    try {
+      const url = `https://api.openweathermap.org/data/2.5/weather?q=${city}&appid=${weatherAPIKey}&units=metric`;
+      const res = await fetch(url);
+      const data = await res.json();
+      apiTemp = data.main.temp;
+      apiHum = data.main.humidity;
+      apiTempEl.textContent = apiTemp;
+      apiHumEl.textContent = apiHum;
+    } catch (e) {
+      console.error("Failed to fetch API weather", e);
+    }
+  }
+
+  function getSmartSuggestion(temp, hum, hour) {
+    if (temp >= 35 && hum <= 40) return "🔥 Too hot & dry — Stay hydrated";
+    else if (temp >= 35 && hum > 60) return "🔥 Hot & humid — Avoid outdoor work";
+    else if (temp < 18) return "❄️ Cold weather — Wear warm clothes";
+    else if (hum >= 80) return "💧 Very humid — Stay cool & ventilated";
+    else if (hum <= 30) return "🌵 Dry air — Drink water";
+    else if (hour >= 12 && hour <= 15 && temp >= 30) return "☀️ Hot afternoon — Take precautions";
+    return "✅ Weather is pleasant";
+  }
+
+  // Setup charts
+  const tempChartCtx = document.getElementById('tempChart').getContext('2d');
+  const humChartCtx = document.getElementById('humChart').getContext('2d');
+
+  const tempChart = new Chart(tempChartCtx, {
+    type: 'line',
+    data: {
+      labels: [],
+      datasets: [
+        { label: 'Local Temp (°C)', borderColor: 'blue', data: [], fill: false },
+        { label: 'API Temp (°C)', borderColor: 'orange', data: [], fill: false }
+      ]
+    },
+    options: {
+      responsive: true,
+      scales: { y: { beginAtZero: true } }
+    }
+  });
+
+  const humChart = new Chart(humChartCtx, {
+    type: 'line',
+    data: {
+      labels: [],
+      datasets: [
+        { label: 'Local Hum (%)', borderColor: 'green', data: [], fill: false },
+        { label: 'API Hum (%)', borderColor: 'purple', data: [], fill: false }
+      ]
+    },
+    options: {
+      responsive: true,
+      scales: { y: { beginAtZero: true } }
+    }
+  });
+
+  // Firebase data update listener
+  db.ref().on("value", snapshot => {
+    const data = snapshot.val();
+    const temp = data.Temperature || 0;
+    const hum = data.Humidity || 0;
+    const now = new Date();
+    const hour = now.getHours();
+
+    localTempEl.textContent = temp;
+    localHumEl.textContent = hum;
+
+    const suggestion = getSmartSuggestion(temp, hum, hour);
+    alertText.textContent = suggestion;
+
+    const label = now.toLocaleTimeString();
+
+    // Update temp chart
+    tempChart.data.labels.push(label);
+    tempChart.data.datasets[0].data.push(temp);
+    tempChart.data.datasets[1].data.push(apiTemp);
+    if(tempChart.data.labels.length > 20) { // limit points
+      tempChart.data.labels.shift();
+      tempChart.data.datasets[0].data.shift();
+      tempChart.data.datasets[1].data.shift();
+    }
+    tempChart.update();
+
+    // Update hum chart
+    humChart.data.labels.push(label);
+    humChart.data.datasets[0].data.push(hum);
+    humChart.data.datasets[1].data.push(apiHum);
+    if(humChart.data.labels.length > 20) {
+      humChart.data.labels.shift();
+      humChart.data.datasets[0].data.shift();
+      humChart.data.datasets[1].data.shift();
+    }
+    humChart.update();
+  });
+
+  fetchWeather();
+  setInterval(fetchWeather, 60000);
+</script>
+
+</body>
+</html>

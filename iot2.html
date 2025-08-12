@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>IoT-EL Weather Dashboard</title>
+  <script src="https://www.gstatic.com/firebasejs/9.6.10/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.6.10/firebase-database-compat.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    body {
+      background: url('shorekeeper.jpg') no-repeat center center fixed;
+      background-size: cover;
+      font-family: Arial, sans-serif;
+      color: white;
+      text-shadow: 1px 1px 2px black;
+      text-align: center;
+      padding: 30px;
+    }
+    .card {
+      background: rgba(0, 0, 0, 0.5);
+      padding: 20px;
+      border-radius: 10px;
+      margin: 20px auto;
+      width: 80%;
+      max-width: 600px;
+    }
+    canvas {
+      background-color: white;
+      border-radius: 8px;
+    }
+    .alert {
+      font-size: 18px;
+      font-weight: bold;
+      margin-top: 15px;
+      color: yellow;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>🌤️ IoT-EL: Smart Weather Station</h1>
+    <p><strong>Local Temp:</strong> <span id="localTemp">--</span> °C</p>
+    <p><strong>Local Humidity:</strong> <span id="localHum">--</span> %</p>
+    <p><strong>API Temp:</strong> <span id="apiTemp">--</span> °C</p>
+    <p><strong>API Humidity:</strong> <span id="apiHum">--</span> %</p>
+    <p class="alert" id="alertText">Checking weather...</p>
+    <canvas id="weatherChart" width="400" height="200"></canvas>
+  </div>
+
+  <script>
+    const firebaseConfig = {
+      apiKey: "AIzaSyDHs3g0hJ63Ox4KAxNI4JrvyuxQphx-s1o",
+      databaseURL: "https://iot-see-503de-default-rtdb.asia-southeast1.firebasedatabase.app"
+    };
+
+    const weatherAPIKey = "01ccc72c924c86c0f2f8b40a3c6bd166";
+    const city = "Bangalore";
+
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.database();
+
+    const ctx = document.getElementById('weatherChart').getContext('2d');
+    const chart = new Chart(ctx, {
+      type: 'line',
+      data: {
+        labels: [],
+        datasets: [
+          { label: 'Local Temp (°C)', borderColor: 'blue', data: [], fill: false },
+          { label: 'API Temp (°C)', borderColor: 'orange', data: [], fill: false },
+          { label: 'Local Hum (%)', borderColor: 'green', data: [], fill: false },
+          { label: 'API Hum (%)', borderColor: 'purple', data: [], fill: false }
+        ]
+      },
+      options: {
+        scales: {
+          y: { beginAtZero: true }
+        }
+      }
+    });
+
+    const localTempEl = document.getElementById("localTemp");
+    const localHumEl = document.getElementById("localHum");
+    const apiTempEl = document.getElementById("apiTemp");
+    const apiHumEl = document.getElementById("apiHum");
+    const alertText = document.getElementById("alertText");
+
+    let apiTemp = 0, apiHum = 0;
+
+    async function fetchWeather() {
+      const url = `https://api.openweathermap.org/data/2.5/weather?q=${city}&appid=${weatherAPIKey}&units=metric`;
+      const res = await fetch(url);
+      const data = await res.json();
+      apiTemp = data.main.temp;
+      apiHum = data.main.humidity;
+      apiTempEl.textContent = apiTemp;
+      apiHumEl.textContent = apiHum;
+    }
+
+    function getSmartSuggestion(temp, hum, hour) {
+      if (temp >= 35 && hum <= 40) return "🔥 Too hot & dry — Stay hydrated";
+      else if (temp >= 35 && hum > 60) return "🔥 Hot & humid — Avoid outdoor work";
+      else if (temp < 18) return "❄️ Cold weather — Wear warm clothes";
+      else if (hum >= 80) return "💧 Very humid — Stay cool & ventilated";
+      else if (hum <= 30) return "🌵 Dry air — Drink water";
+      else if (hour >= 12 && hour <= 15 && temp >= 30) return "☀️ Hot afternoon — Take precautions";
+      return "✅ Weather is pleasant";
+    }
+
+    db.ref().on("value", snapshot => {
+      const data = snapshot.val();
+      const temp = data.Temperature || 0;
+      const hum = data.Humidity || 0;
+      const now = new Date();
+      const hour = now.getHours();
+
+      localTempEl.textContent = temp;
+      localHumEl.textContent = hum;
+
+      const suggestion = getSmartSuggestion(temp, hum, hour);
+      alertText.textContent = suggestion;
+
+      const label = now.toLocaleTimeString();
+      chart.data.labels.push(label);
+      chart.data.datasets[0].data.push(temp);
+      chart.data.datasets[1].data.push(apiTemp);
+      chart.data.datasets[2].data.push(hum);
+      chart.data.datasets[3].data.push(apiHum);
+      chart.update();
+    });
+
+    fetchWeather();
+    setInterval(fetchWeather, 60000);
+  </script>
+</body>
+</html>

@@ -1,0 +1,585 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>IoT-EL Weather Dashboard</title>
+<script src="https://www.gstatic.com/firebasejs/9.6.10/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.6.10/firebase-database-compat.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;700&display=swap" rel="stylesheet">
+
+<style>
+    /* Reset and base */
+    * {
+        box-sizing: border-box;
+    }
+    body, html {
+        margin: 0;
+        height: 100%;
+        font-family: 'Roboto', Arial, sans-serif; /* Attractive font */
+        background: url('shorekeeper.jpg') no-repeat center center fixed;
+        background-size: cover;
+        color: white;
+    }
+    /* Sidebar */
+    #sidebar {
+        position: fixed;
+        top: 0;
+        left: 0;
+        bottom: 0;
+        width: 220px;
+        background: rgba(0,0,0,0.75);
+        padding-top: 20px;
+        display: flex;
+        flex-direction: column;
+    }
+    #sidebar h2 {
+        color: #00aaff;
+        text-align: center;
+        margin-bottom: 20px;
+        font-family: 'Roboto', sans-serif;
+        font-weight: 700;
+    }
+    #sidebar a {
+        padding: 12px 20px;
+        color: white;
+        text-decoration: none;
+        font-weight: bold;
+        cursor: pointer;
+        transition: background 0.3s, color 0.3s;
+    }
+    #sidebar a:hover, #sidebar a.active {
+        background: #00aaff; /* ADDED SEMICOLON HERE */
+        color: #000;
+    }
+
+    /* Main content */
+    #main {
+        margin-left: 220px;
+        padding: 20px;
+        min-height: 100vh;
+        background: rgba(0,0,0,0.4);
+    }
+
+    h1, h3 {
+        text-shadow: 1px 1px 4px black;
+        font-family: 'Roboto', sans-serif;
+        font-weight: 700;
+        color: #00aaff;
+    }
+
+    /* Content sections hidden by default */
+    .content-section {
+        display: none;
+        padding: 20px;
+        background: rgba(255,255,255,0.1);
+        border-radius: 10px;
+        margin-bottom: 20px;
+    }
+    .content-section.active {
+        display: block;
+    }
+
+    /* Chart canvas styling */
+    canvas {
+        background: white;
+        border-radius: 10px;
+        max-width: 100%;
+        height: 300px !important;
+    }
+
+    /* Alert box on home */
+    #alertText {
+        margin-top: 15px;
+        font-size: 1.2em;
+        font-weight: bold;
+        color: yellow;
+        text-shadow: 1px 1px 2px black;
+    }
+
+    /* New sections styling */
+    .data-display, .analysis-result {
+        background: rgba(0, 0, 0, 0.6);
+        padding: 15px;
+        border-radius: 8px;
+        margin-bottom: 15px;
+    }
+    .data-display p, .analysis-result p {
+        margin: 5px 0;
+    }
+    .analysis-result strong {
+        color: #00aaff;
+    }
+
+    /* Responsive */
+    @media (max-width: 700px) {
+        #sidebar {
+            position: relative;
+            width: 100%;
+            height: auto;
+            flex-direction: row;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+        #sidebar a {
+            flex: 1 1 30%;
+            text-align: center;
+            border-right: 1px solid #555;
+        }
+        #main {
+            margin-left: 0;
+        }
+    }
+</style>
+</head>
+<body>
+
+<div id="sidebar">
+    <h2>IoT-EL</h2>
+    <a class="active" data-target="home">Home</a>
+    <a data-target="temperature">Temperature</a>
+    <a data-target="humidity">Humidity</a>
+    <a data-target="analytics">Analytics</a>
+    <a data-target="predict">Predict</a>
+    <a data-target="anomaly">Anomaly</a>
+    <a data-target="predictive-maintenance">Predictive Maintenance</a>
+</div>
+
+<div id="main">
+    <section id="home" class="content-section active">
+        <h1>🌤️ IoT-EL: Smart Weather Station</h1>
+        <p>Welcome to the IoT-EL project dashboard! This project uses ESP32 sensors and LoRa communication to monitor environmental parameters like temperature, humidity. Data is sent to Firebase realtime database and compared with OpenWeatherMap API for weather prediction and smart suggestions.</p>
+        <div class="data-display">
+            <p><strong>Local Temperature:</strong> <span id="localTemp">--</span> °C</p>
+            <p><strong>Local Humidity:</strong> <span id="localHum">--</span> %</p>
+            <p><strong>API Temperature:</strong> <span id="apiTemp">--</span> °C</p>
+            <p><strong>API Humidity:</strong> <span id="apiHum">--</span> %</p>
+        </div>
+        <div id="alertText">Checking weather...</div>
+    </section>
+
+    <section id="temperature" class="content-section">
+        <h3>📈 Temperature Comparison</h3>
+        <canvas id="tempChart"></canvas>
+    </section>
+
+    <section id="humidity" class="content-section">
+        <h3>💧 Humidity Comparison</h3>
+        <canvas id="humChart"></canvas>
+    </section>
+
+    <section id="analytics" class="content-section">
+        <h3>📊 Data Analytics</h3>
+        <p>Insights from your sensor data.</p>
+        <div class="analysis-result">
+            <p><strong>Average Temperature (Last 24h):</strong> <span id="avgTemp">--</span> °C</p>
+            <p><strong>Average Humidity (Last 24h):</strong> <span id="avgHum">--</span> %</p>
+            <p><strong>Max Temperature (Last 24h):</strong> <span id="maxTemp">--</span> °C</p>
+            <p><strong>Min Temperature (Last 24h):</strong> <span id="minTemp">--</span> °C</p>
+        </div>
+        <canvas id="dailyAnalyticsChart"></canvas>
+    </section>
+
+    <section id="predict" class="content-section">
+        <h3>🔮 Weather Prediction</h3>
+        <p>Predicting future weather patterns based on historical data.</p>
+        <div class="analysis-result">
+            <p><strong>Predicted Temperature (Next Hour):</strong> <span id="predictedTemp">--</span> °C</p>
+            <p><strong>Predicted Humidity (Next Hour):</strong> <span id="predictedHum">--</span> %</p>
+            <p id="predictionMessage">Analyzing trends...</p>
+        </div>
+    </section>
+
+    <section id="anomaly" class="content-section">
+        <h3>🚨 Anomaly Detection</h3>
+        <p>Identifying unusual sensor readings.</p>
+        <div class="analysis-result">
+            <p id="anomalyStatus">No anomalies detected recently.</p>
+            <p><strong>Last Anomaly:</strong> <span id="lastAnomalyTime">N/A</span></p>
+            <p><strong>Anomaly Type:</strong> <span id="anomalyType">N/A</span></p>
+        </div>
+    </section>
+
+    <section id="predictive-maintenance" class="content-section">
+        <h3>🛠️ Predictive Maintenance</h3>
+        <p>Suggesting maintenance based on sensor data.</p>
+        <div class="analysis-result">
+            <p id="maintenanceSuggestion">All systems nominal.</p>
+            <p><strong>Battery Health:</strong> <span id="batteryHealth">Good</span></p>
+            <p><strong>Sensor Cleanliness:</strong> <span id="sensorCleanliness">Optimal</span></p>
+        </div>
+    </section>
+</div>
+
+<script>
+    // Firebase config
+    const firebaseConfig = {
+        apiKey: "AIzaSyDHs3g0hJ63Ox4KAxNI4JrvyuxQphx-s1o",
+        databaseURL: "https://iot-see-503de-default-rtdb.asia-southeast1.firebasedatabase.app"
+    };
+
+    const weatherAPIKey = "01ccc72c924c86c0f2f8b40a3c6bd166";
+    const city = "Bangalore"; // Bangalore, Karnataka, India
+
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.database();
+
+    // Elements for Home Section
+    const localTempEl = document.getElementById("localTemp");
+    const localHumEl = document.getElementById("localHum");
+    const apiTempEl = document.getElementById("apiTemp");
+    const apiHumEl = document.getElementById("apiHum");
+    const alertText = document.getElementById("alertText");
+
+    // Elements for Analytics Section
+    const avgTempEl = document.getElementById("avgTemp");
+    const avgHumEl = document.getElementById("avgHum");
+    const maxTempEl = document.getElementById("maxTemp");
+    const minTempEl = document.getElementById("minTemp");
+
+    // Elements for Predict Section
+    const predictedTempEl = document.getElementById("predictedTemp");
+    const predictedHumEl = document.getElementById("predictedHum");
+    const predictionMessageEl = document.getElementById("predictionMessage");
+
+    // Elements for Anomaly Detection Section
+    const anomalyStatusEl = document.getElementById("anomalyStatus");
+    const lastAnomalyTimeEl = document.getElementById("lastAnomalyTime");
+    const anomalyTypeEl = document.getElementById("anomalyType");
+
+    // Elements for Predictive Maintenance Section
+    const maintenanceSuggestionEl = document.getElementById("maintenanceSuggestion");
+    const batteryHealthEl = document.getElementById("batteryHealth");
+    const sensorCleanlinessEl = document.getElementById("sensorCleanliness");
+
+    // Sidebar nav links
+    const links = document.querySelectorAll("#sidebar a");
+    const sections = document.querySelectorAll(".content-section");
+
+    links.forEach(link => {
+        link.addEventListener("click", () => {
+            // Remove active from all links
+            links.forEach(l => l.classList.remove("active"));
+            link.classList.add("active");
+
+            // Show the corresponding section
+            const target = link.getAttribute("data-target");
+            sections.forEach(sec => {
+                if (sec.id === target) sec.classList.add("active");
+                else sec.classList.remove("active");
+            });
+        });
+    });
+
+    let apiTemp = 0, apiHum = 0;
+    let historicalData = []; // To store data for analytics and prediction
+
+    async function fetchWeather() {
+        try {
+            const url = `https://api.openweathermap.org/data/2.5/weather?q=${city}&appid=${weatherAPIKey}&units=metric`;
+            const res = await fetch(url);
+            const data = await res.json();
+            apiTemp = data.main.temp;
+            apiHum = data.main.humidity;
+            apiTempEl.textContent = apiTemp.toFixed(1);
+            apiHumEl.textContent = apiHum.toFixed(1);
+        } catch (e) {
+            console.error("Failed to fetch API weather", e);
+        }
+    }
+
+    function getSmartSuggestion(temp, hum, hour) {
+        if (temp >= 35 && hum <= 40) return "🔥 Too hot & dry — Stay hydrated";
+        else if (temp >= 35 && hum > 60) return "🔥 Hot & humid — Avoid outdoor work";
+        else if (temp < 18) return "❄️ Cold weather — Wear warm clothes";
+        else if (hum >= 80) return "💧 Very humid — Stay cool & ventilated";
+        else if (hum <= 30) return "🌵 Dry air — Drink water";
+        else if (hour >= 12 && hour <= 15 && temp >= 30) return "☀️ Hot afternoon — Take precautions";
+        return "✅ Weather is pleasant";
+    }
+
+    // Setup charts
+    const tempChartCtx = document.getElementById('tempChart').getContext('2d');
+    const humChartCtx = document.getElementById('humChart').getContext('2d');
+    const dailyAnalyticsChartCtx = document.getElementById('dailyAnalyticsChart').getContext('2d');
+
+
+    const tempChart = new Chart(tempChartCtx, {
+        type: 'line',
+        data: {
+            labels: [], // Time labels will be pushed here
+            datasets: [
+                {
+                    label: 'Local Temp (°C)', // Label for the local temperature line
+                    borderColor: 'blue',
+                    data: [], // Local temperature values will be pushed here
+                    fill: false
+                },
+                {
+                    label: 'API Temp (°C)', // Label for the API temperature line
+                    borderColor: 'orange',
+                    data: [], // API temperature values will be pushed here
+                    fill: false
+                }
+            ]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: {
+                y: { beginAtZero: false, ticks: { color: 'white' }, grid: { color: 'rgba(255,255,255,0.2)' } },
+                x: { ticks: { color: 'white' }, grid: { color: 'rgba(255,255,255,0.2)' } }
+            },
+            plugins: { legend: { labels: { color: 'white' } } }
+        }
+    });
+
+    const humChart = new Chart(humChartCtx, {
+        type: 'line',
+        data: {
+            labels: [], // Time labels will be pushed here
+            datasets: [
+                {
+                    label: 'Local Hum (%)', // Label for the local humidity line
+                    borderColor: 'green',
+                    data: [], // Local humidity values will be pushed here
+                    fill: false
+                },
+                {
+                    label: 'API Hum (%)', // Label for the API humidity line
+                    borderColor: 'purple',
+                    data: [], // API humidity values will be pushed here
+                    fill: false
+                }
+            ]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: {
+                y: { beginAtZero: true, ticks: { color: 'white' }, grid: { color: 'rgba(255,255,255,0.2)' } },
+                x: { ticks: { color: 'white' }, grid: { color: 'rgba(255,255,255,0.2)' } }
+            },
+            plugins: { legend: { labels: { color: 'white' } } }
+        }
+    });
+
+    const dailyAnalyticsChart = new Chart(dailyAnalyticsChartCtx, {
+        type: 'bar',
+        data: {
+            labels: ['Min Temp (°C)', 'Max Temp (°C)', 'Avg Temp (°C)', 'Avg Hum (%)'], // These are static labels for the bar chart
+            datasets: [{
+                label: '24-Hour Metrics',
+                data: [0, 0, 0, 0], // Min Temp, Max Temp, Avg Temp, Avg Hum - these values will be updated by JS
+                backgroundColor: ['rgba(54, 162, 235, 0.6)', 'rgba(255, 99, 132, 0.6)', 'rgba(75, 192, 192, 0.6)', 'rgba(153, 102, 255, 0.6)'],
+                borderColor: ['rgba(54, 162, 235, 1)', 'rgba(255, 99, 132, 1)', 'rgba(75, 192, 192, 1)', 'rgba(153, 102, 255, 1)'],
+                borderWidth: 1
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: {
+                y: { beginAtZero: true, ticks: { color: 'white' }, grid: { color: 'rgba(255,255,255,0.2)' } },
+                x: { ticks: { color: 'white' }, grid: { color: 'rgba(255,255,255,0.2)' } }
+            },
+            plugins: { legend: { labels: { color: 'white' } } }
+        }
+    });
+
+
+    // Function to perform analytics
+    function performAnalytics() {
+        if (historicalData.length === 0) return;
+
+        // Filter data for the last 24 hours (1440 minutes if updating every minute)
+        const now = new Date();
+        const twentyFourHoursAgo = now.getTime() - (24 * 60 * 60 * 1000); // milliseconds
+
+        const recentData = historicalData.filter(d => d.timestamp.getTime() >= twentyFourHoursAgo);
+
+        if (recentData.length === 0) {
+            avgTempEl.textContent = "--";
+            avgHumEl.textContent = "--";
+            maxTempEl.textContent = "--";
+            minTempEl.textContent = "--";
+            dailyAnalyticsChart.data.datasets[0].data = [0, 0, 0, 0];
+            dailyAnalyticsChart.update();
+            return;
+        }
+
+        const temps = recentData.map(d => d.temp);
+        const hums = recentData.map(d => d.hum);
+
+        const avgTemp = temps.reduce((a, b) => a + b, 0) / temps.length;
+        const avgHum = hums.reduce((a, b) => a + b, 0) / hums.length;
+        const maxTemp = Math.max(...temps);
+        const minTemp = Math.min(...temps);
+
+        avgTempEl.textContent = avgTemp.toFixed(1);
+        avgHumEl.textContent = avgHum.toFixed(1);
+        maxTempEl.textContent = maxTemp.toFixed(1);
+        minTempEl.textContent = minTemp.toFixed(1);
+
+        // Update analytics chart
+        dailyAnalyticsChart.data.datasets[0].data = [minTemp, maxTemp, avgTemp, avgHum];
+        dailyAnalyticsChart.update();
+    }
+
+    // Simple linear prediction for demonstration
+    function predictNextValues() {
+        if (historicalData.length < 5) { // Need at least a few points for a basic trend
+            predictionMessageEl.textContent = "More data needed for accurate prediction.";
+            predictedTempEl.textContent = "--";
+            predictedHumEl.textContent = "--";
+            return;
+        }
+
+        // Take the last few data points
+        const lastTemps = historicalData.slice(-5).map(d => d.temp);
+        const lastHums = historicalData.slice(-5).map(d => d.hum);
+
+        // Simple average of the last few points for prediction
+        const predictedTemp = lastTemps.reduce((a, b) => a + b, 0) / lastTemps.length;
+        const predictedHum = lastHums.reduce((a, b) => a + b, 0) / lastHums.length;
+
+        predictedTempEl.textContent = predictedTemp.toFixed(1);
+        predictedHumEl.textContent = predictedHum.toFixed(1);
+        predictionMessageEl.textContent = "Prediction based on recent trends.";
+    }
+
+    // Simple anomaly detection
+    function checkAnomalies(currentTemp, currentHum) {
+        if (historicalData.length < 10) return; // Need enough data to establish a baseline
+
+        const temps = historicalData.map(d => d.temp);
+        const hums = historicalData.map(d => d.hum);
+
+        const avgTemp = temps.reduce((a, b) => a + b, 0) / temps.length;
+        const stdDevTemp = Math.sqrt(temps.map(x => Math.pow(x - avgTemp, 2)).reduce((a, b) => a + b) / temps.length);
+
+        const avgHum = hums.reduce((a, b) => a + b, 0) / hums.length;
+        const stdDevHum = Math.sqrt(hums.map(x => Math.pow(x - avgHum, 2)).reduce((a, b) => a + b) / hums.length);
+
+        const threshold = 2.5; // Z-score threshold for anomaly detection
+
+        let anomalyDetected = false;
+        let anomalyMessage = "No anomalies detected recently.";
+        let anomalyTime = "N/A";
+        let anomalyType = "N/A";
+
+        // Only check for anomalies if standard deviation is meaningful (not zero)
+        if (stdDevTemp > 0 && Math.abs((currentTemp - avgTemp) / stdDevTemp) > threshold) {
+            anomalyDetected = true;
+            anomalyMessage = "🌡️ Temperature anomaly detected!";
+            anomalyType = "Temperature Spike/Drop";
+        }
+        if (stdDevHum > 0 && Math.abs((currentHum - avgHum) / stdDevHum) > threshold) {
+            anomalyDetected = true;
+            anomalyMessage = anomalyMessage === "No anomalies detected recently." ? "💧 Humidity anomaly detected!" : anomalyMessage + " & Humidity anomaly!";
+            anomalyType = anomalyType === "N/A" ? "Humidity Spike/Drop" : anomalyType + ", Humidity Spike/Drop";
+        }
+
+        anomalyStatusEl.textContent = anomalyMessage;
+        if (anomalyDetected) {
+            lastAnomalyTimeEl.textContent = new Date().toLocaleTimeString();
+            anomalyTypeEl.textContent = anomalyType;
+        } else {
+            lastAnomalyTimeEl.textContent = "N/A";
+            anomalyTypeEl.textContent = "N/A";
+        }
+    }
+
+    // Simple predictive maintenance logic
+    function checkPredictiveMaintenance(currentTemp, currentHum) { // RENAMED FUNCTION: removed space
+        let suggestion = "All systems nominal.";
+        let batteryStatus = "Good";
+        let sensorStatus = "Optimal";
+
+        // Simulate battery drain based on hypothetical usage/time
+        // In a real scenario, you'd monitor actual battery voltage from Firebase
+        const now = new Date();
+        const minute = now.getMinutes();
+        if (minute % 10 === 0) { // Simulate battery status change every 10 minutes
+            if (Math.random() > 0.8) batteryStatus = "Low (Consider replacement)";
+            else if (Math.random() > 0.6) batteryStatus = "Medium";
+        }
+
+        // Simulate sensor degradation based on extreme conditions or time
+        if (currentTemp > 40 || currentTemp < 0) {
+            sensorStatus = "Check (Extreme temperature exposure)";
+            suggestion = "High/Low temperature exposure detected. Consider sensor calibration or replacement soon.";
+        } else if (currentHum > 95 || currentHum < 10) {
+            sensorStatus = "Check (Extreme humidity exposure)";
+            suggestion = "High/Low humidity exposure detected. Consider sensor cleaning or replacement soon.";
+        } else if (Math.random() > 0.95 && historicalData.length > 100) { // Random chance after some data collected
+            sensorStatus = "Needs Cleaning (Dust buildup likely)";
+            suggestion = "Sensor readings might be inaccurate. Recommend cleaning the sensors.";
+        }
+
+        maintenanceSuggestionEl.textContent = suggestion;
+        batteryHealthEl.textContent = batteryStatus;
+        sensorCleanlinessEl.textContent = sensorStatus;
+    }
+
+
+    // Firebase data update listener
+    db.ref().on("value", snapshot => {
+        const data = snapshot.val();
+        // Ensure data and its properties exist before accessing
+        const temp = data && typeof data.Temperature === 'number' ? data.Temperature : 0;
+        const hum = data && typeof data.Humidity === 'number' ? data.Humidity : 0;
+        const now = new Date();
+        const hour = now.getHours();
+
+        localTempEl.textContent = temp.toFixed(1);
+        localHumEl.textContent = hum.toFixed(1);
+
+        const suggestion = getSmartSuggestion(temp, hum, hour);
+        alertText.textContent = suggestion;
+
+        const label = now.toLocaleTimeString(); // This will be your X-axis label for charts
+
+        // Store historical data for analytics, prediction, anomaly
+        historicalData.push({ timestamp: now, temp: temp, hum: hum });
+        // Keep a maximum number of data points for performance (e.g., last 24 hours if updating every minute = 1440 points)
+        if (historicalData.length > 1440) {
+            historicalData.shift();
+        }
+
+        // Update temp chart
+        tempChart.data.labels.push(label); // X-axis label
+        tempChart.data.datasets[0].data.push(temp); // Local Temp value
+        tempChart.data.datasets[1].data.push(apiTemp); // API Temp value
+        if(tempChart.data.labels.length > 60) { // Limit to 60 points for roughly 1 hour view if 1 min updates
+            tempChart.data.labels.shift();
+            tempChart.data.datasets[0].data.shift();
+            tempChart.data.datasets[1].data.shift();
+        }
+        tempChart.update();
+
+        // Update hum chart
+        humChart.data.labels.push(label); // X-axis label
+        humChart.data.datasets[0].data.push(hum); // Local Hum value
+        humChart.data.datasets[1].data.push(apiHum); // API Hum value
+        if(humChart.data.labels.length > 60) { // Limit to 60 points for roughly 1 hour view if 1 min updates
+            humChart.data.labels.shift();
+            humChart.data.datasets[0].data.shift();
+            humChart.data.datasets[1].data.shift();
+        }
+        humChart.update();
+
+        // Perform analytics, prediction, anomaly, and predictive maintenance
+        performAnalytics();
+        predictNextValues();
+        checkAnomalies(temp, hum);
+        checkPredictiveMaintenance(temp, hum);
+    });
+
+    fetchWeather();
+    setInterval(fetchWeather, 60000); // Fetch OpenWeatherMap data every minute
+</script>
+
+</body>
+</html>
